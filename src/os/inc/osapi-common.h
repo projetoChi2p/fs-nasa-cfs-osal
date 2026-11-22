@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -224,10 +224,13 @@ void OS_ApplicationExit(int32 Status);
  *
  * @note Some events are invoked while the resource is "locked" and therefore
  * application-defined handlers for these events should not block or attempt
- * to access other OSAL resources.
+ * to access other OSAL resources. Multiple callback handlers (up to OS_MAX_EVENT_HANDLER)
+ * may now be registered and called for system events. Because of this, developers should be
+ * careful as race conditions can occur if not properly synchronized. It is best this
+ * function should be called during initialization before any tasks have started.
  *
  * @param[in] handler The application-provided event handler @nonnull
- * @return Execution status, see @ref OSReturnCodes.
+ * @return #OS_ERROR @copybrief OS_ERROR
  * @retval #OS_SUCCESS @copybrief OS_SUCCESS
  * @retval #OS_INVALID_POINTER if handler is NULL
  */

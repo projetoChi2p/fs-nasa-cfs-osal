@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -84,7 +84,7 @@ int32 OS_FileSysStartVolume_Impl(const OS_object_token_t *token)
 {
     OS_filesys_internal_record_t *local;
     struct stat                   stat_buf;
-    const char *                  tmpdir;
+    const char                   *tmpdir;
     size_t                        mplen;
     size_t                        vollen;
     uint32                        i;
@@ -102,8 +102,8 @@ int32 OS_FileSysStartVolume_Impl(const OS_object_token_t *token)
     /*
      * Determine basic type of filesystem, if not already known
      */
-    if (local->fstype == OS_FILESYS_TYPE_UNKNOWN &&
-        strncmp(local->device_name, OS_POSIX_DEVICEFILE_PREFIX, sizeof(OS_POSIX_DEVICEFILE_PREFIX) - 1) == 0)
+    if (local->fstype == OS_FILESYS_TYPE_UNKNOWN
+        && strncmp(local->device_name, OS_POSIX_DEVICEFILE_PREFIX, sizeof(OS_POSIX_DEVICEFILE_PREFIX) - 1) == 0)
     {
         /*
          * If referring to a real device in the /dev filesystem,
@@ -155,9 +155,9 @@ int32 OS_FileSysStartVolume_Impl(const OS_object_token_t *token)
             if (tmpdir != NULL && stat(tmpdir, &stat_buf) == 0)
             {
                 /* check if the user has write permission to the directory */
-                if ((stat_buf.st_mode & S_IWOTH) != 0 ||
-                    ((stat_buf.st_mode & S_IWGRP) != 0 && stat_buf.st_gid == getegid()) ||
-                    ((stat_buf.st_mode & S_IWUSR) != 0 && stat_buf.st_uid == geteuid()))
+                if ((stat_buf.st_mode & S_IWOTH) != 0
+                    || ((stat_buf.st_mode & S_IWGRP) != 0 && stat_buf.st_gid == getegid())
+                    || ((stat_buf.st_mode & S_IWUSR) != 0 && stat_buf.st_uid == geteuid()))
                 {
                     break;
                 }
@@ -321,7 +321,13 @@ int32 OS_FileSysStatVolume_Impl(const OS_object_token_t *token, OS_statvfs_t *re
         return OS_ERROR;
     }
 
-    result->block_size   = OSAL_SIZE_C(stat_buf.f_bsize);
+    /*
+     * Per POSIX, the block counts (f_blocks, f_bfree) are expressed in units of
+     * f_frsize, not f_bsize.  f_bsize is only the preferred I/O transfer size and
+     * is not guaranteed to equal f_frsize.  Use f_frsize so that the reported
+     * block_size is consistent with the block counts (e.g. bytes = blocks * block_size).
+     */
+    result->block_size   = OSAL_SIZE_C(stat_buf.f_frsize);
     result->blocks_free  = OSAL_BLOCKCOUNT_C(stat_buf.f_bfree);
     result->total_blocks = OSAL_BLOCKCOUNT_C(stat_buf.f_blocks);
 

@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -47,7 +47,7 @@ typedef struct
     uint32 CurrVerbosity;
 } BSP_UT_GlobalData_t;
 
-BSP_UT_GlobalData_t BSP_UT_Global;
+static BSP_UT_GlobalData_t BSP_UT_Global;
 
 void UT_BSP_Lock(void)
 {
@@ -203,15 +203,17 @@ void UT_BSP_EndTest(const UtAssert_TestCounter_t *TestCounters)
         UtAssert_DoTestSegmentReport("SUMMARY", TestCounters);
     }
 
-    snprintf(Message, sizeof(Message), "COMPLETE: %u tests Segment(s) executed\n\n",
+    snprintf(Message,
+             sizeof(Message),
+             "COMPLETE: %u tests Segment(s) executed\n\n",
              (unsigned int)TestCounters->TestSegmentCount);
 
     UT_BSP_Lock();
     OS_BSP_ConsoleOutput_Impl(Message, strlen(Message));
     UT_BSP_Unlock();
 
-    if ((TestCounters->CaseCount[UTASSERT_CASETYPE_FAILURE] > 0) ||
-        (TestCounters->CaseCount[UTASSERT_CASETYPE_TSF] > 0) || (TestCounters->CaseCount[UTASSERT_CASETYPE_TTF] > 0))
+    if ((TestCounters->CaseCount[UTASSERT_CASETYPE_FAILURE] > 0) || (TestCounters->CaseCount[UTASSERT_CASETYPE_TSF] > 0)
+        || (TestCounters->CaseCount[UTASSERT_CASETYPE_TTF] > 0))
     {
         OS_BSP_SetExitCode(OS_ERROR);
     }

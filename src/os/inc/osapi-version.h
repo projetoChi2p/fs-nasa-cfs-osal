@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -34,22 +34,21 @@
 /*
  * Development Build Macro Definitions
  */
-#define OS_BUILD_NUMBER     123
-#define OS_BUILD_BASELINE   "equuleus-rc1"
-#define OS_BUILD_DEV_CYCLE  "equuleus-rc2" /**< @brief Development: Release name for current development cycle */
-#define OS_BUILD_CODENAME   "Equuleus" /**< @brief: Development: Code name for the current build */
+#define OS_BUILD_NUMBER   1
+#define OS_BUILD_BASELINE "v7.0.2"
+#define OS_BUILD_CODENAME "Draco" /**< @brief: Development: Code name for the current build */
 
 /*
  * Version Macros, see \ref cfsversions for definitions.
  */
-#define OS_MAJOR_VERSION 5  /*!< @brief Major version number */
-#define OS_MINOR_VERSION 0  /*!< @brief Minor version number */
-#define OS_REVISION      0  /*!< @brief Revision version number. Value of 99 indicates a development version.*/
+#define OS_MAJOR_VERSION 7
+#define OS_MINOR_VERSION 0
+#define OS_REVISION      2
 
 /**
  * @brief Last official release.
  */
-#define OS_LAST_OFFICIAL "v5.0.0"
+#define OS_LAST_OFFICIAL "v7.0.1"
 
 /*!
  * @brief Mission revision.
@@ -69,7 +68,7 @@
 /*! @brief Development Build Version Number.
  * @details Baseline git tag + Number of commits since baseline. @n
  */
-#define OS_VERSION OS_BUILD_BASELINE "+dev" OS_STR(OS_BUILD_NUMBER)
+#define OS_VERSION OS_BUILD_BASELINE "-rc" OS_STR(OS_BUILD_NUMBER) "-oss"
 
 /*! @brief Combines the revision components into a single value
  * @details Applications can check against this number @n
@@ -147,9 +146,9 @@ uint32 OS_GetBuildNumber(void);
 
 /**
  * @brief Max Version String length.
- * 
+ *
  * Maximum length that an OSAL version string can be.
- * 
+ *
  */
 #define OS_CFG_MAX_VERSION_STR_LEN 256
 

@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -45,7 +45,7 @@
 #define TASK_3_PRIORITY   233
 
 /* Global Data */
-#define MSGQ_DEPTH 50
-#define MSGQ_SIZE  4
+#define MSGQ_DEPTH (OS_QUEUE_MAX_DEPTH / 2)
+#define MSGQ_SIZE  sizeof(uint32)
 
 #endif /* OSAL_CORE_TEST_H */

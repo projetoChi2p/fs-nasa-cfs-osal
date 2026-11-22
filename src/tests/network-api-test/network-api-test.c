@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -54,6 +54,7 @@ enum
     UT_STREAM_CONNECTION_READ_SHUTDOWN,  /* Third pass confirms that read shutdown works correctly */
     UT_STREAM_CONNECTION_WRITE_SHUTDOWN, /* Fourth pass confirms that write shutdown works correctly */
     UT_STREAM_CONNECTION_RDWR_SHUTDOWN,  /* Fifth pass confirms that read/write shutdown works correctly */
+    UT_STREAM_CONNECTION_DSCP_QOS,       /* This pass confirms that the DSCP field can be set */
     UT_STREAM_CONNECTION_MAX
 };
 
@@ -110,7 +111,9 @@ void TestNetworkApiBadArgs(void)
     /* OS_SocketAddrFromString */
     UtAssert_INT32_EQ(OS_SocketAddrFromString(NULL, "127.0.0.1"), OS_INVALID_POINTER);
     UtAssert_INT32_EQ(OS_SocketAddrFromString(&addr, NULL), OS_INVALID_POINTER);
-    UtAssert_INT32_EQ(OS_SocketAddrFromString(&addr, "invalid"), OS_ERROR);
+    /* Note that if DNS is enabled, there is no guarantee of what the return value
+     * of this API call will be. It could be OS_ERROR, OS_ERR_EMPTY_SET, or even OS_SUCCESS */
+    UtAssert_VOIDCALL(OS_SocketAddrFromString(&addr, "invalid"));
 
     /* OS_SocketAddrToString */
     UtAssert_INT32_EQ(OS_SocketAddrToString(addr_string, 0, &addr), OS_ERR_INVALID_SIZE);
@@ -137,7 +140,8 @@ void TestNetworkApiInet6(void)
     }
     else
     {
-        UtAssert_True(actual == OS_SUCCESS, "OS_SocketAddrInit(&addr, OS_SocketDomain_INET6) (%ld) == OS_SUCCESS",
+        UtAssert_True(actual == OS_SUCCESS,
+                      "OS_SocketAddrInit(&addr, OS_SocketDomain_INET6) (%ld) == OS_SUCCESS",
                       (long)actual);
 
         /* Try OS_SocketOpen - should work if INET6 is supported per above test */
@@ -210,7 +214,9 @@ void TestDatagramNetworkApi_Setup(void)
 
         /* Finally, open a regular file handle to test rejection if passed to a socket API call */
         UtAssert_INT32_EQ(OS_FileSysAddFixedMap(&fs_id, "./test", "/test"), OS_SUCCESS);
-        UtAssert_INT32_EQ(OS_OpenCreate(&regular_file_id, "/test/test.txt", OS_FILE_FLAG_CREATE | OS_FILE_FLAG_TRUNCATE,
+        UtAssert_INT32_EQ(OS_OpenCreate(&regular_file_id,
+                                        "/test/test.txt",
+                                        OS_FILE_FLAG_CREATE | OS_FILE_FLAG_TRUNCATE,
                                         OS_READ_WRITE),
                           OS_SUCCESS);
     }
@@ -307,7 +313,9 @@ void TestDatagramNetworkApi(void)
     UtAssert_INT32_EQ(OS_SocketAddrToString(AddrBuffer1, sizeof(AddrBuffer1), &p1_addr), OS_SUCCESS);
     UtAssert_INT32_EQ(OS_SocketAddrToString(AddrBuffer2, sizeof(AddrBuffer2), &l_addr), OS_SUCCESS);
 
-    UtAssert_True(strcmp(AddrBuffer1, AddrBuffer2) == 0, "AddrBuffer1 (%s) == AddrBuffer2 (%s)", AddrBuffer1,
+    UtAssert_True(strcmp(AddrBuffer1, AddrBuffer2) == 0,
+                  "AddrBuffer1 (%s) == AddrBuffer2 (%s)",
+                  AddrBuffer1,
                   AddrBuffer2);
 
     /*
@@ -324,7 +332,9 @@ void TestDatagramNetworkApi(void)
     /* Convert addresses to string and verify data is being sent from the correct address */
     UtAssert_INT32_EQ(OS_SocketAddrToString(AddrBuffer3, sizeof(AddrBuffer3), &p2_addr), OS_SUCCESS);
     UtAssert_INT32_EQ(OS_SocketAddrToString(AddrBuffer4, sizeof(AddrBuffer4), &l_addr), OS_SUCCESS);
-    UtAssert_True(strcmp(AddrBuffer3, AddrBuffer4) == 0, "AddrBuffer3 (%s) == AddrBuffer4 (%s)", AddrBuffer3,
+    UtAssert_True(strcmp(AddrBuffer3, AddrBuffer4) == 0,
+                  "AddrBuffer3 (%s) == AddrBuffer4 (%s)",
+                  AddrBuffer3,
                   AddrBuffer4);
 
     /* Get port from incoming address and verify */
@@ -334,9 +344,18 @@ void TestDatagramNetworkApi(void)
     /* Get socket info and verify */
     UtAssert_INT32_EQ(OS_SocketGetInfo(p1_socket_id, &prop), OS_SUCCESS);
     UtAssert_True(!OS_ObjectIdDefined(prop.creator), "prop.creator (%lu) == 0", OS_ObjectIdToInteger(prop.creator));
-    UtAssert_True(strcmp(prop.name, "127.0.0.1:9999") == 0, "prop.name (%s) == 127.0.0.1:9999", prop.name);
 
-    UtAssert_INT32_EQ(OS_SocketGetIdByName(&objid, "127.0.0.1:9999"), OS_SUCCESS);
+    /* Depending on whether the target is using the DNS version, it may resolve to "localhost" */
+    if (strncmp(prop.name, "127", 3) == 0)
+    {
+        UtAssert_STRINGBUF_EQ(prop.name, sizeof(prop.name), "127.0.0.1:9999", -1);
+    }
+    else
+    {
+        UtAssert_STRINGBUF_EQ(prop.name, sizeof(prop.name), "localhost:9999", -1);
+    }
+
+    UtAssert_INT32_EQ(OS_SocketGetIdByName(&objid, prop.name), OS_SUCCESS);
     UtAssert_True(OS_ObjectIdEqual(objid, p1_socket_id), "objid (%lu) == p1_socket_id", OS_ObjectIdToInteger(objid));
 }
 
@@ -362,8 +381,8 @@ void Server_Fn(void)
     osal_id_t     connsock_id = OS_OBJECT_ID_UNDEFINED;
     uint32        iter;
     OS_SockAddr_t addr;
-    char          Buf_trans[8]         = {0};
-    uint8         Buf_each_char_s[256] = {0};
+    char          Buf_trans[8]         = { 0 };
+    uint8         Buf_each_char_s[256] = { 0 };
     int32         Status;
     int32         ExpectedStatus;
 
@@ -378,8 +397,11 @@ void Server_Fn(void)
         ServerFn_AcceptStatus = OS_SocketAccept(s_socket_id, &connsock_id, &addr, OS_PEND);
         if (ServerFn_AcceptStatus != OS_SUCCESS)
         {
-            snprintf(ServerFn_ErrorString, sizeof(ServerFn_ErrorString), "OS_SocketAccept() iter=%u, return code=%d",
-                     (unsigned int)iter, (int)ServerFn_AcceptStatus);
+            snprintf(ServerFn_ErrorString,
+                     sizeof(ServerFn_ErrorString),
+                     "OS_SocketAccept() iter=%u, return code=%d",
+                     (unsigned int)iter,
+                     (int)ServerFn_AcceptStatus);
             break;
         }
 
@@ -399,8 +421,12 @@ void Server_Fn(void)
         Status = OS_TimedRead(connsock_id, Buf_trans, sizeof(Buf_trans), UT_TIMEOUT);
         if (Status != ExpectedStatus)
         {
-            snprintf(ServerFn_ErrorString, sizeof(ServerFn_ErrorString), "OS_TimedRead() iter=%u, return code=%d/%d",
-                     (unsigned int)iter, (int)Status, (int)ExpectedStatus);
+            snprintf(ServerFn_ErrorString,
+                     sizeof(ServerFn_ErrorString),
+                     "OS_TimedRead() iter=%u, return code=%d/%d",
+                     (unsigned int)iter,
+                     (int)Status,
+                     (int)ExpectedStatus);
             break;
         }
 
@@ -418,24 +444,32 @@ void Server_Fn(void)
             Status = OS_TimedWrite(connsock_id, &iter, sizeof(iter), UT_TIMEOUT);
             if (Status != sizeof(iter))
             {
-                snprintf(ServerFn_ErrorString, sizeof(ServerFn_ErrorString),
-                         "OS_TimedWrite(uint32) iter=%u, return code=%d", (unsigned int)iter, (int)Status);
+                snprintf(ServerFn_ErrorString,
+                         sizeof(ServerFn_ErrorString),
+                         "OS_TimedWrite(uint32) iter=%u, return code=%d",
+                         (unsigned int)iter,
+                         (int)Status);
                 break;
             }
 
             Status = OS_TimedWrite(connsock_id, Buf_trans, 4, UT_TIMEOUT);
             if (Status != 4)
             {
-                snprintf(ServerFn_ErrorString, sizeof(ServerFn_ErrorString),
-                         "OS_TimedWrite(Buf_trans) iter=%u, return code=%d", (unsigned int)iter, (int)Status);
+                snprintf(ServerFn_ErrorString,
+                         sizeof(ServerFn_ErrorString),
+                         "OS_TimedWrite(Buf_trans) iter=%u, return code=%d",
+                         (unsigned int)iter,
+                         (int)Status);
                 break;
             }
 
             Status = OS_TimedWrite(connsock_id, Buf_each_char_s, sizeof(Buf_each_char_s), UT_TIMEOUT);
             if (Status != sizeof(Buf_each_char_s))
             {
-                snprintf(ServerFn_ErrorString, sizeof(ServerFn_ErrorString),
-                         "OS_TimedWrite(Buf_each_char_s) return code=%d", (int)Status);
+                snprintf(ServerFn_ErrorString,
+                         sizeof(ServerFn_ErrorString),
+                         "OS_TimedWrite(Buf_each_char_s) return code=%d",
+                         (int)Status);
                 break;
             }
         }
@@ -453,18 +487,19 @@ void Server_Fn(void)
  *****************************************************************************/
 void TestStreamNetworkApi(void)
 {
-    int32          status;
-    int32          expected;
-    int32          actual;
-    uint32         iter;
-    uint32         loopcnt;
-    osal_id_t      temp_id;
-    osal_id_t      invalid_fd;
-    OS_SockAddr_t  temp_addr;
-    OS_task_prop_t taskprop;
-    char           Buf_rcv_c[4]           = {0};
-    char           Buf_send_c[4]          = {0};
-    uint8          Buf_each_char_rcv[256] = {0};
+    int32              status;
+    int32              expected;
+    int32              actual;
+    uint32             iter;
+    uint32             loopcnt;
+    osal_id_t          temp_id;
+    osal_id_t          invalid_fd;
+    OS_SockAddr_t      temp_addr;
+    OS_task_prop_t     taskprop;
+    OS_socket_optval_t optval                 = { 0 };
+    char               Buf_rcv_c[4]           = { 0 };
+    char               Buf_send_c[4]          = { 0 };
+    uint8              Buf_each_char_rcv[256] = { 0 };
 
     /*
      * NOTE: The server cannot directly use UtAssert because the library is not thread-safe
@@ -525,8 +560,13 @@ void TestStreamNetworkApi(void)
          */
 
         /* Create a server task/thread */
-        status = OS_TaskCreate(&s_task_id, "Server", Server_Fn, OSAL_TASK_STACK_ALLOCATE, OSAL_SIZE_C(16384),
-                               OSAL_PRIORITY_C(50), 0);
+        status = OS_TaskCreate(&s_task_id,
+                               "Server",
+                               Server_Fn,
+                               OSAL_TASK_STACK_ALLOCATE,
+                               OSAL_SIZE_C(16384),
+                               OSAL_PRIORITY_C(50),
+                               0);
         UtAssert_True(status == OS_SUCCESS, "OS_TaskCreate() (%ld) == OS_SUCCESS", (long)status);
 
         /* Initialize client address */
@@ -618,6 +658,20 @@ void TestStreamNetworkApi(void)
                 UtAssert_INT32_EQ(OS_SocketConnect(regular_file_id, &s_addr, UT_TIMEOUT), OS_ERR_INCORRECT_OBJ_TYPE);
                 UtAssert_INT32_EQ(OS_SocketConnect(c_socket_id, NULL, UT_TIMEOUT), OS_INVALID_POINTER);
                 UtAssert_INT32_EQ(OS_SocketConnect(c_socket_id, &s_addr, 0), OS_ERR_INCORRECT_OBJ_STATE);
+
+                /* OS_SocketGet/SetOption */
+                UtAssert_INT32_EQ(OS_SocketGetOption(invalid_fd, OS_socket_option_UNDEFINED, &optval),
+                                  OS_ERR_INVALID_ID);
+                UtAssert_INT32_EQ(OS_SocketSetOption(invalid_fd, OS_socket_option_UNDEFINED, &optval),
+                                  OS_ERR_INVALID_ID);
+                UtAssert_INT32_EQ(OS_SocketGetOption(c_socket_id, OS_socket_option_MAX, &optval),
+                                  OS_ERR_INVALID_ARGUMENT);
+                UtAssert_INT32_EQ(OS_SocketSetOption(c_socket_id, OS_socket_option_MAX, &optval),
+                                  OS_ERR_INVALID_ARGUMENT);
+                UtAssert_INT32_EQ(OS_SocketGetOption(c_socket_id, OS_socket_option_UNDEFINED, NULL),
+                                  OS_INVALID_POINTER);
+                UtAssert_INT32_EQ(OS_SocketSetOption(c_socket_id, OS_socket_option_UNDEFINED, NULL),
+                                  OS_INVALID_POINTER);
             }
 
             /*
@@ -625,6 +679,16 @@ void TestStreamNetworkApi(void)
              * server and client, transfer data
              */
             snprintf(Buf_send_c, sizeof(Buf_send_c), "%03x", (unsigned int)((iter + 0xabc) & 0xfff));
+
+            if (iter == UT_STREAM_CONNECTION_DSCP_QOS)
+            {
+                optval.IntVal = 0x04;
+                UtAssert_INT32_EQ(OS_SocketSetOption(c_socket_id, OS_socket_option_IP_DSCP, &optval), OS_SUCCESS);
+
+                optval.IntVal = 0xFF;
+                UtAssert_INT32_EQ(OS_SocketGetOption(c_socket_id, OS_socket_option_IP_DSCP, &optval), OS_SUCCESS);
+                UtAssert_INT32_EQ(optval.IntVal, 0x04);
+            }
 
             /*
              * On designated iterations, use "shutdown" to indicate this is the end of the read data
@@ -645,7 +709,9 @@ void TestStreamNetworkApi(void)
                  * due to read shutdown it should immediately return instead. */
                 expected = 0;
                 actual   = OS_TimedRead(c_socket_id, Buf_rcv_c, sizeof(Buf_rcv_c), UT_TIMEOUT);
-                UtAssert_True(actual == expected, "OS_TimedRead() after read shutdown (%ld) == %ld", (long)actual,
+                UtAssert_True(actual == expected,
+                              "OS_TimedRead() after read shutdown (%ld) == %ld",
+                              (long)actual,
                               (long)expected);
             }
 
@@ -668,7 +734,9 @@ void TestStreamNetworkApi(void)
                 /* If write shutdown worked as expected, write should return an error */
                 expected = OS_ERROR;
                 actual   = OS_TimedWrite(c_socket_id, Buf_send_c, sizeof(Buf_send_c), UT_TIMEOUT);
-                UtAssert_True(actual == expected, "OS_TimedWrite() after SHUT_WRITE (%ld) == %ld", (long)actual,
+                UtAssert_True(actual == expected,
+                              "OS_TimedWrite() after SHUT_WRITE (%ld) == %ld",
+                              (long)actual,
                               (long)expected);
             }
 
@@ -686,7 +754,9 @@ void TestStreamNetworkApi(void)
                 expected = sizeof(Buf_rcv_c);
                 actual   = OS_TimedRead(c_socket_id, Buf_rcv_c, sizeof(Buf_rcv_c), UT_TIMEOUT);
                 UtAssert_True(actual == expected, "OS_TimedRead() (%ld) == %ld", (long)actual, (long)expected);
-                UtAssert_True(strcmp(Buf_send_c, Buf_rcv_c) == 0, "Buf_rcv_c (%s) == Buf_send_c (%s)", Buf_rcv_c,
+                UtAssert_True(strcmp(Buf_send_c, Buf_rcv_c) == 0,
+                              "Buf_rcv_c (%s) == Buf_send_c (%s)",
+                              Buf_rcv_c,
                               Buf_send_c);
 
                 /* Receive back data from server, next is 8-bit charset */
@@ -756,7 +826,9 @@ void UtTest_Setup(void)
      */
     UtTest_Add(TestNetworkApiBadArgs, NULL, NULL, "NetworkApiBadArgs");
     UtTest_Add(TestNetworkApiInet6, NULL, NULL, "TestNetworkApiInet6");
-    UtTest_Add(TestDatagramNetworkApi, TestDatagramNetworkApi_Setup, TestDatagramNetworkApi_Teardown,
+    UtTest_Add(TestDatagramNetworkApi,
+               TestDatagramNetworkApi_Setup,
+               TestDatagramNetworkApi_Teardown,
                "TestDatagramNetworkApi");
     UtTest_Add(TestStreamNetworkApi, NULL, TestStreamNetworkApi_Teardown, "TestStreamNetworkApi");
 }

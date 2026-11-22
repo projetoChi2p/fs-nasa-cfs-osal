@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -88,6 +88,16 @@ static int32 SetShutdownFlagHook(void *UserObj, int32 StubRetcode, uint32 CallCo
 static int32 TestEventHandlerHook(OS_Event_t event, osal_id_t object_id, void *data)
 {
     return UT_DEFAULT_IMPL(TestEventHandlerHook);
+}
+
+void ResetEventHandler(void)
+{
+    int i;
+
+    for (i = 0; i < OS_MAX_EVENT_HANDLER; i++)
+    {
+        OS_SharedGlobalVars.EventHandler[i] = NULL;
+    }
 }
 
 /*
@@ -234,7 +244,9 @@ void Test_OS_CleanUpObject(void)
             OS_CleanUpObject(OS_OBJECT_ID_UNDEFINED, &ActualObjs);
 
             CallCount = UT_GetStubCount(delhandler);
-            UtAssert_True(CallCount == 1, "Objtype %lu call count (%lu) == 1", (unsigned long)objtype,
+            UtAssert_True(CallCount == 1,
+                          "Objtype %lu call count (%lu) == 1",
+                          (unsigned long)objtype,
                           (unsigned long)CallCount);
         }
         else
@@ -245,7 +257,9 @@ void Test_OS_CleanUpObject(void)
         ++ExpObjs;
     }
 
-    UtAssert_True(ActualObjs == ExpObjs, "Total objects cleaned up (%lu) == %lu", (unsigned long)ActualObjs,
+    UtAssert_True(ActualObjs == ExpObjs,
+                  "Total objects cleaned up (%lu) == %lu",
+                  (unsigned long)ActualObjs,
                   (unsigned long)ExpObjs);
 }
 
@@ -308,8 +322,9 @@ void Test_OS_NotifyEvent(void)
      * int32 OS_NotifyEvent(OS_Event_t event, osal_id_t object_id, void *data)
      * int32 OS_RegisterEventHandler(OS_EventHandler_t handler)
      */
+    int i;
 
-    OS_SharedGlobalVars.EventHandler = NULL;
+    ResetEventHandler();
 
     /* With no hook function registered OS_NotifyEvent() should return success */
     OSAPI_TEST_FUNCTION_RC(OS_NotifyEvent(OS_EVENT_RESERVED, OS_OBJECT_ID_UNDEFINED, NULL), OS_SUCCESS);
@@ -326,15 +341,29 @@ void Test_OS_NotifyEvent(void)
 
     /* Should also return whatever the hook returned */
     UT_SetDefaultReturnValue(UT_KEY(TestEventHandlerHook), -12345);
-    OSAPI_TEST_FUNCTION_RC(OS_NotifyEvent(OS_EVENT_RESERVED, OS_OBJECT_ID_UNDEFINED, NULL), -12345);
+    OSAPI_TEST_FUNCTION_RC(OS_NotifyEvent(OS_EVENT_RESERVED, OS_OBJECT_ID_UNDEFINED, NULL), OS_ERROR);
     UtAssert_STUB_COUNT(TestEventHandlerHook, 2);
 
-    OS_SharedGlobalVars.EventHandler = NULL;
+    /* Fill all event handle, up to max value */
+    ResetEventHandler();
+    for (i = 0; i < OS_MAX_EVENT_HANDLER; i++)
+    {
+        OSAPI_TEST_FUNCTION_RC(OS_RegisterEventHandler(TestEventHandlerHook), OS_SUCCESS);
+    }
+
+    /* Call on all event handler */
+    UT_SetDefaultReturnValue(UT_KEY(TestEventHandlerHook), OS_SUCCESS);
+    OSAPI_TEST_FUNCTION_RC(OS_NotifyEvent(OS_EVENT_RESERVED, OS_OBJECT_ID_UNDEFINED, NULL), OS_SUCCESS);
+    UtAssert_STUB_COUNT(TestEventHandlerHook, 2 + OS_MAX_EVENT_HANDLER);
+
+    /* Try to register 1 more than  OS_MAX_EVENT_HANDLER valkue */
+    OSAPI_TEST_FUNCTION_RC(OS_RegisterEventHandler(TestEventHandlerHook), OS_ERROR);
+
+    ResetEventHandler();
 }
 
 void Test_OS_strnlen(void)
 {
-
     size_t result;
     char   str[OS_MAX_FILE_NAME];
 
@@ -371,7 +400,9 @@ void Osapi_Test_Setup(void)
  * Purpose:
  *   Called by the unit test tool to tear down the app after each test
  */
-void Osapi_Test_Teardown(void) {}
+void Osapi_Test_Teardown(void)
+{
+}
 
 /*
  * Register the test cases to execute with the unit test tool

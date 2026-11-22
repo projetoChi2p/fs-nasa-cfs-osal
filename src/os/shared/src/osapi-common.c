@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -61,10 +61,11 @@ OS_SharedGlobalVars_t OS_SharedGlobalVars = {
     .PrintfEnabled   = false,
     .MicroSecPerTick = 0, /* invalid, _must_ be set by implementation init */
     .TicksPerSecond  = 0, /* invalid, _must_ be set by implementation init */
-    .EventHandler    = NULL,
+    .EventHandler    = { NULL },
 #if defined(OSAL_CONFIG_DEBUG_PRINTF)
     .DebugLevel = 1,
 #endif
+    .CoresConfigured = 1,
 };
 
 /*----------------------------------------------------------------
@@ -74,18 +75,23 @@ OS_SharedGlobalVars_t OS_SharedGlobalVars = {
  *-----------------------------------------------------------------*/
 int32 OS_NotifyEvent(OS_Event_t event, osal_id_t object_id, void *data)
 {
-    int32 status;
+    int32 Status = OS_SUCCESS;
+    int32 ReturnCode;
+    int   i;
 
-    if (OS_SharedGlobalVars.EventHandler != NULL)
+    for (i = 0; i < OS_MAX_EVENT_HANDLER; i++)
     {
-        status = OS_SharedGlobalVars.EventHandler(event, object_id, data);
-    }
-    else
-    {
-        status = OS_SUCCESS;
+        if (OS_SharedGlobalVars.EventHandler[i] != NULL)
+        {
+            ReturnCode = OS_SharedGlobalVars.EventHandler[i](event, object_id, data);
+            if (ReturnCode != OS_SUCCESS)
+            {
+                Status = OS_ERROR;
+            }
+        }
     }
 
-    return status;
+    return Status;
 }
 
 /*
@@ -212,8 +218,8 @@ int32 OS_API_Init(void)
      * Confirm that somewhere during initialization,
      * the time variables got set to something valid
      */
-    if (return_code == OS_SUCCESS &&
-        (OS_SharedGlobalVars.MicroSecPerTick == 0 || OS_SharedGlobalVars.TicksPerSecond == 0))
+    if (return_code == OS_SUCCESS
+        && (OS_SharedGlobalVars.MicroSecPerTick == 0 || OS_SharedGlobalVars.TicksPerSecond == 0))
     {
         OS_DEBUG("Implementation failed to initialize tick time globals\n");
         return_code = OS_ERROR;
@@ -225,7 +231,8 @@ int32 OS_API_Init(void)
     {
         OS_DEBUG("Warning: Microsecs per sec value of %lu does not equal 1000000 (MicroSecPerTick: %ld   "
                  "TicksPerSecond: %ld)\n",
-                 (unsigned long)microSecPerSec, (long)OS_SharedGlobalVars.MicroSecPerTick,
+                 (unsigned long)microSecPerSec,
+                 (long)OS_SharedGlobalVars.MicroSecPerTick,
                  (long)OS_SharedGlobalVars.TicksPerSecond);
     }
 
@@ -272,10 +279,21 @@ void OS_API_Teardown(void)
  *-----------------------------------------------------------------*/
 int32 OS_RegisterEventHandler(OS_EventHandler_t handler)
 {
+    int   i;
+    int32 Status = OS_ERROR;
+
     OS_CHECK_POINTER(handler);
 
-    OS_SharedGlobalVars.EventHandler = handler;
-    return OS_SUCCESS;
+    for (i = 0; i < OS_MAX_EVENT_HANDLER; i++)
+    {
+        if (OS_SharedGlobalVars.EventHandler[i] == NULL)
+        {
+            OS_SharedGlobalVars.EventHandler[i] = handler;
+            Status                              = OS_SUCCESS;
+            break;
+        }
+    }
+    return Status;
 }
 
 /*----------------------------------------------------------------
@@ -390,7 +408,7 @@ void OS_DeleteAllObjects(void)
  *           See description in API and header file for detail
  *
  *-----------------------------------------------------------------*/
-void OS_IdleLoop()
+void OS_IdleLoop(void)
 {
     /*
      * Wait until the shutdown value is set to the shutdown number

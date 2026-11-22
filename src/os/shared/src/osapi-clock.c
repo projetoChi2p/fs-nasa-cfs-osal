@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -44,6 +44,20 @@
  *           See description in API and header file for detail
  *
  *-----------------------------------------------------------------*/
+int32 OS_GetMonotonicTime(OS_time_t *time_struct)
+{
+    /* Check parameters */
+    OS_CHECK_POINTER(time_struct);
+
+    return OS_GetMonotonicTime_Impl(time_struct);
+}
+
+/*----------------------------------------------------------------
+ *
+ *  Purpose: Implemented per public OSAL API
+ *           See description in API and header file for detail
+ *
+ *-----------------------------------------------------------------*/
 int32 OS_GetLocalTime(OS_time_t *time_struct)
 {
     /* Check parameters */
@@ -76,7 +90,7 @@ int32 OS_SetLocalTime(const OS_time_t *time_struct)
  *-----------------------------------------------------------------*/
 OS_time_t OS_TimeFromRelativeMilliseconds(int32 relative_msec)
 {
-    OS_time_t abs_time;
+    OS_time_t abs_time = OS_TIME_ZERO;
 
     if (relative_msec == OS_CHECK)
     {
@@ -106,7 +120,7 @@ OS_time_t OS_TimeFromRelativeMilliseconds(int32 relative_msec)
 int32 OS_TimeToRelativeMilliseconds(OS_time_t time)
 {
     int64     relative_msec;
-    OS_time_t curr_time;
+    OS_time_t curr_time = OS_TIME_ZERO;
 
     /*
      * This is an optimization that assumes all negative time values are

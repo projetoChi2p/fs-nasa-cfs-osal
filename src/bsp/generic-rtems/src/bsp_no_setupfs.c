@@ -1,7 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,719-1, and identified as “core Flight System: Bootes”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2020 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -16,22 +16,16 @@
  * limitations under the License.
  ************************************************************************/
 
-/**
+/*
  * \file
- * \ingroup  adaptors
- * \author   joseph.p.hickey@nasa.gov
  *
+ *   OSAL BSP: File System not set up
  */
-#include "osconfig.h"
-#include "ut-adaptor-module.h"
-#include "os-shared-module.h"
+#include <stdio.h>
+#include "bsp_setupfs.h"
 
-int32 Osapi_Call_SymbolLookup_Static(cpuaddr *SymbolAddress, const char *SymbolName, const char *ModuleName)
+void OS_BSP_SetupFS(void)
 {
-    return OS_SymbolLookup_Static(SymbolAddress, SymbolName, ModuleName);
-}
-
-int32 Osapi_Call_ModuleLoad_Static(const char *ModuleName)
-{
-    return OS_ModuleLoad_Static(ModuleName);
+    /* Null File System setup function. Used when the file system has already
+       been setup in RTEMS kernel. For instance, when building cFS with RKI */
 }
