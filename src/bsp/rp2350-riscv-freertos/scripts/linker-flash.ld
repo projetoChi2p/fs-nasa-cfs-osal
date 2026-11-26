@@ -2,6 +2,7 @@ OUTPUT_ARCH(riscv)
 ENTRY(_start)
 
 __STACK_SIZE = 2K;
+__CORE1_STACK_SIZE = 2K;    /* boot stack of core 1 (SMP)
 __HEAP_SIZE = 8K;
 
 
@@ -63,6 +64,12 @@ SECTIONS {
 
     .stack : {
         . = ALIGN(16);
+        _core1_stack_bottom = .;
+        . += __CORE1_STACK_SIZE;
+        . = ALIGN(16);
+        _core1_stack_top = .;
+
+        /* core 0 stack: _stack_bottom/_stack_top keep their meaning */
         _stack_bottom = .;
         . += __STACK_SIZE;
         _stack_top = .;

@@ -32,7 +32,7 @@
  * timebase, via OS_TimeBaseCreate(), feeds a lower resolution time.
  * If required, even higher accuracy could be achieved adding hardware
  * systick to tick counter.
- * CFE_PSP_Get_Timebase() supports up to 64 bits counter, but we are 
+ * CFE_PSP_Get_Timebase() supports up to 64 bits counter, but we are
  * reusing legacy code with 32 bits, which is enough for several weeks.
  */
 volatile uint32_t g_uwTick;
@@ -62,12 +62,12 @@ void vApplicationStackOverflowHook( TaskHandle_t xTask, char * pcTaskName )
     function is called if a stack overflow is detected. */
 	/* The stack space has been execeeded for a task, considering allocating more. */
 
-    
-    
+
+
     int length;
     int i;
     int isnumber;
-    
+
     #ifndef OS_ASSERT_USE_TASK_NAME
     UNUSED_ARGUMENT(xTask);
     #endif /* OS_ASSERT_USE_TASK_NAME */
@@ -92,7 +92,7 @@ void vApplicationStackOverflowHook( TaskHandle_t xTask, char * pcTaskName )
             osal_id_t task_id;
             OS_task_prop_t task_prop;
             int osal_result;
-            
+
             ul = atol(pcTaskName);
             task_id = OS_ObjectIdFromInteger(ul);
             osal_result = OS_TaskGetInfo(task_id, &task_prop);
@@ -126,12 +126,12 @@ void HLP_vIncTick() {
     g_uwTick += 1;
 }
 
-uint32_t HLP_u32GetLoResTick(void) 
+uint32_t HLP_u32GetLoResTick(void)
 {
     return g_uwTick;
 }
 
-void HLP_vRtosBringUp() 
+void HLP_vRtosBringUp()
 {
     g_uwTick = 0;
 #if (defined(__i386__) && defined(__linux__))
@@ -139,7 +139,7 @@ void HLP_vRtosBringUp()
 #endif
 }
 
-void HLP_vConsoleInit( void ) 
+void HLP_vConsoleInit( void )
 {
     xStdioMutex = xSemaphoreCreateMutexStatic( &xStdioMutexBuffer );
 }
@@ -256,6 +256,21 @@ void vApplicationGetTimerTaskMemory( StaticTask_t ** ppxTimerTaskTCBBuffer,
     *pulTimerTaskStackSize = configTIMER_TASK_STACK_DEPTH;
 }
 
+#if ( configNUMBER_OF_CORES > 1 )
+void vApplicationGetPassiveIdleTaskMemory( StaticTask_t ** ppxIdleTaskTCBBuffer,
+                                           StackType_t ** ppxIdleTaskStackBuffer,
+                                           configSTACK_DEPTH_TYPE * puxIdleTaskStackSize,
+                                           BaseType_t xPassiveIdleTaskIndex )
+{
+    static StaticTask_t xPassiveIdleTaskTCBs[ configNUMBER_OF_CORES - 1 ];
+    static StackType_t uxPassiveIdleTaskStacks[ configNUMBER_OF_CORES - 1 ][ configMINIMAL_STACK_SIZE ];
+
+    *ppxIdleTaskTCBBuffer = &( xPassiveIdleTaskTCBs[ xPassiveIdleTaskIndex ] );
+    *ppxIdleTaskStackBuffer = &( uxPassiveIdleTaskStacks[ xPassiveIdleTaskIndex ][ 0 ] );
+    *puxIdleTaskStackSize = configMINIMAL_STACK_SIZE;
+}
+#endif /* configNUMBER_OF_CORES > 1 */
+
 
 #define WALLCLOCK_TICKS_PER_SECOND (configTICK_RATE_HZ)
 
@@ -352,7 +367,7 @@ void HLP_ReportFilesIfOnTime(void)
     TickType_t now_ticks = xTaskGetTickCount();
     if (g_last_files_report_ticks > now_ticks)
     {
-        g_last_files_report_ticks = now_ticks;   
+        g_last_files_report_ticks = now_ticks;
     }
 
     if ( (now_ticks - g_last_files_report_ticks) > OS_CONSOLE_TASK_REPORT_FILES_PERIOD_TICKS )
@@ -408,7 +423,7 @@ void HLP_ReportFilesIfOnTime(void)
                         printf("\tFilesystem type: ***ERROR***\n");
                         break;
                 }
-                
+
                 // Can't retrieve stat in single pass due to locks
                 strncpy( g_known_volumes[known_volume].mountpoint, filesys->virtual_mountpt, OS_MAX_PATH_LEN-1);
                 g_known_volumes[known_volume].mountpoint[OS_MAX_PATH_LEN-1] = 0;
@@ -478,7 +493,7 @@ volatile static TickType_t g_last_tasks_report_ticks = 0;
 
 #ifdef OS_CONSOLE_TASK_REPORT_TASKS
 
-// NASA cFS says: It is always a good idea to verify that no more 
+// NASA cFS says: It is always a good idea to verify that no more
 // than 1/2 of the stack is used.
 #define CFS_STACK_USAGE_WARNING_THRESH_PERCENT 50
 
@@ -489,7 +504,7 @@ void HLP_ReportTasksIfOnTime(void)
 
     if (g_last_tasks_report_ticks > now_ticks)
     {
-        g_last_tasks_report_ticks = now_ticks;   
+        g_last_tasks_report_ticks = now_ticks;
     }
     if ( (now_ticks - g_last_tasks_report_ticks) > OS_CONSOLE_TASK_REPORT_TASKS_PERIOD_TICKS )
     {
@@ -609,7 +624,7 @@ void HLP_ReportTasksIfOnTime(void)
                 g_task_status_array[ x ].pcTaskName,
                 osal_name,
                 cStatus,
-                g_task_status_array[ x ].uxCurrentPriority, 
+                g_task_status_array[ x ].uxCurrentPriority,
                 stack_free_bytes,
                 stack_size_bytes,
                 stack_used_bytes,
@@ -644,13 +659,13 @@ volatile static uint64_t cycle;
 void HLP_ReportTasksIfOnTime(void)
 {
     TickType_t now_ticks = xTaskGetTickCountFromISR();//xTaskGetTickCount();
-    
+
     cycle = read_csr_by_name(cycle);
     mstatus = read_csr_by_name(mstatus);
 
     if (g_last_tasks_report_ticks > now_ticks)
     {
-        g_last_tasks_report_ticks = now_ticks;   
+        g_last_tasks_report_ticks = now_ticks;
     }
     if ( (now_ticks - g_last_tasks_report_ticks) > OS_CONSOLE_TASK_REPORT_TASKS_PERIOD_TICKS )
     {
@@ -766,7 +781,7 @@ void HLP_ReportTasksIfComplete(void)
             "Tag",
             "TaskName",
             "Stack base",
-            "Stack size"        
+            "Stack size"
         );
     /* Create a human readable table from the binary data. */
     for( unsigned int x = 0; x < u32NumberOfTasks; x++ )
@@ -775,7 +790,7 @@ void HLP_ReportTasksIfComplete(void)
         stack_size_bytes = 0;
         stack_used_bytes = 0;
         task_name = g_task_status_array[ x ].pcTaskName;
-        
+
         stack_level_warning = "";
         ul = atol(g_task_status_array[ x ].pcTaskName);
         if (ul!=0) {
@@ -820,9 +835,9 @@ void HLP_ReportTasksIfComplete(void)
         printf("^%c;%s;%x;%6lu\n",
             (char) xTaskGetApplicationTaskTag(g_task_status_array[ x ].xHandle),
             //(unsigned long) g_task_status_array[ x ].xTaskNumber,
-            task_name, 
+            task_name,
             stack_startbyte,
-            stack_size_bytes            
+            stack_size_bytes
         );
     }
     printf("^^\n");
@@ -837,7 +852,7 @@ void HLP_ReportTasksIfComplete(void)
 // INCLUDE_uxTaskGetStackHighWaterMark
 
 // uxTaskGetSystemState()
-//  TaskStatus_t 
+//  TaskStatus_t
 //  vTaskGetInfo()
 //  https://www.freertos.org/Documentation/02-Kernel/04-API-references/03-Task-utilities/01-uxTaskGetSystemState
 // https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/08-Run-time-statistics

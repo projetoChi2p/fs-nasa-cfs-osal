@@ -4,48 +4,53 @@ set(SYS_PROC rv64imafdc_zicsr)
 set(MARCH rv64imafdc_zicsr_zifencei)
 set(MABI lp64d)
 
-set(linker_script_path ${CMAKE_CURRENT_LIST_DIR}/platform_config_reference/linker/sdk/)
-if(${CONFIG_MEMORY} MATCHES "envm")
-    set(linker_script ${linker_script_path}/mpfs-envm.lds)
-elseif(${CONFIG_MEMORY} MATCHES "scratchpad")
-    set(linker_script ${linker_script_path}/mpfs-lim-lma-scratchpad-vma.lds)
-elseif(${CONFIG_MEMORY} MATCHES "lim")
-    set(linker_script ${linker_script_path}/mpfs-lim.lds)
-elseif(${CONFIG_MEMORY} MATCHES "ddr")
-    set(linker_script ${linker_script_path}/mpfs-ddr-loaded-by-boot-loader.lds)
-else()
-    set(linker_script ${linker_script_path}/mpfs-lim.lds)
+# Board design: the files generated from the Libero design (fpga_design_config/)
+# are committed under ../boards/<design>/, so the SDK's configure-time Python
+# generator (soc_config_generator/) is not run here. To regenerate them after a
+# design change, run it by hand:
+#   python3 soc_config_generator/mpfs_configuration_generator.py \
+#       ../boards/<design>/fpga_design/design_description/ ../boards/<design>/
+#
+# MPFS_HARDWARE_DESIGN (the board folder name) is set by the mission toolchain file.
+if(NOT MPFS_HARDWARE_DESIGN)
+    message(FATAL_ERROR "MPFS_HARDWARE_DESIGN is not set: define it in the toolchain file (e.g. mpfs-discovery-kit-design_v0.2)")
 endif()
 
-execute_process(
-    COMMAND ${PYTHON_EXECUTABLE} 
-    ${CMAKE_CURRENT_LIST_DIR}/soc_config_generator/mpfs_configuration_generator.py
-    ${CMAKE_BINARY_DIR}/board/fpga_design/design_description/ 
-    ${CMAKE_BINARY_DIR}/board
-)
+set(MPFS_BOARD_DIR ${CMAKE_CURRENT_LIST_DIR}/../boards/${MPFS_HARDWARE_DESIGN})
+if(NOT EXISTS ${MPFS_BOARD_DIR}/fpga_design_config/fpga_design_config.h)
+    message(FATAL_ERROR "MPFS board design not found: ${MPFS_BOARD_DIR}")
+endif()
+
+# Memory the image runs from, selects the board platform_config/ variant:
+#   lim -> platform_config/lim-release          (default)
+#   ddr -> platform_config/loaded-by-bootloader
+# It must match the LINKER_SCRIPT chosen in the toolchain file.
+if(NOT CONFIG_MEMORY)
+    set(CONFIG_MEMORY "lim")
+endif()
+
+if(CONFIG_MEMORY STREQUAL "lim")
+    set(MPFS_PLATFORM_CONFIG_DIR ${MPFS_BOARD_DIR}/platform_config/lim-release)
+elseif(CONFIG_MEMORY STREQUAL "ddr")
+    set(MPFS_PLATFORM_CONFIG_DIR ${MPFS_BOARD_DIR}/platform_config/loaded-by-bootloader)
+else()
+    message(FATAL_ERROR "Unsupported CONFIG_MEMORY '${CONFIG_MEMORY}' (use 'lim' or 'ddr')")
+endif()
+
+message("*** MPFS board design '${MPFS_BOARD_DIR}', CONFIG_MEMORY '${CONFIG_MEMORY}'.")
 
 list(APPEND PLATFORM_HEADERS
-    ${CMAKE_SOURCE_DIR}/src/application/
     ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_CURRENT_LIST_DIR}/mpfs_hal/
-    ${CMAKE_BINARY_DIR}/board/
-    ${CMAKE_BINARY_DIR}/board/fpga_design_config/
-    ${CMAKE_BINARY_DIR}/board/platform_config/
+    ${MPFS_BOARD_DIR}/
+    ${MPFS_BOARD_DIR}/fpga_design_config/
     ${CMAKE_CURRENT_LIST_DIR}/platform_config_reference/
-    ${CMAKE_BINARY_DIR}
 )
 
-if(${CONFIG_MEMORY} MATCHES "ddr")
-    list(APPEND LIB_MSS_HEADERS
-        ${CMAKE_BINARY_DIR}/board/platform_config_ddr/
-        ${CMAKE_BINARY_DIR}/board/platform_config_ddr/mpfs_hal_config/    
-    )
-else()
-    list(APPEND LIB_MSS_HEADERS
-        ${CMAKE_BINARY_DIR}/board/platform_config/
-        ${CMAKE_BINARY_DIR}/board/platform_config/mpfs_hal_config/    
-    )
-endif()
+list(APPEND LIB_MSS_HEADERS
+    ${MPFS_PLATFORM_CONFIG_DIR}/
+    ${MPFS_PLATFORM_CONFIG_DIR}/mpfs_hal_config/
+)
 
 list(APPEND MSS_DRIVERS)
 

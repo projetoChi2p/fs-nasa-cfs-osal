@@ -78,11 +78,11 @@ int32 OS_GetLocalTime_Impl(OS_time_t *time_struct)
     /* @TODO use uniformly the clocks
      * - Some clocks use HLP_*() functions, usually fed by FreeRTOS timer callback
      * - Some clocks use xTaskGetTickCount() directly
-     * - Some boards may support hardware RTC, which, differently from FreeRTOS tick, 
+     * - Some boards may support hardware RTC, which, differently from FreeRTOS tick,
      *   increase while interrupts disabled.
      *
      */
-    /* ATTENTION: We are using FreeRTOS tick count as wall clock, 
+    /* ATTENTION: We are using FreeRTOS tick count as wall clock,
      * but it is not strictly correct because it does not increment
      * inside critical sections.
      */
@@ -106,12 +106,45 @@ int32 OS_GetLocalTime_Impl(OS_time_t *time_struct)
 int32 OS_SetLocalTime_Impl(const OS_time_t *time_struct)
 {
 
-    /* ATTENTION: We are using FreeRTOS tick count as wall clock, 
+    /* ATTENTION: We are using FreeRTOS tick count as wall clock,
      * but it is not strictly correct because it does not increment
      * inside critical sections.
      */
     FreeRTOS_GlobalVars.localtime_epoch_freertos = xTaskGetTickCount();
     FreeRTOS_GlobalVars.localtime_epoch_osal = *time_struct;
+
+    return OS_SUCCESS;
+}
+
+
+/*----------------------------------------------------------------
+ *
+ * Function: OS_GetMonotonicTime_Impl
+ *
+ *  Purpose: Implemented per internal OSAL API
+ *           See prototype for argument/return detail
+ *
+ *  Time since the scheduler started, from the FreeRTOS tick count.
+ *  The tick counter wraps (after ~49.7 days with a 32-bit tick at 1 kHz),
+ *  so the kernel's tick-overflow counter is added on top. Both are read
+ *  together, inside a critical section, by vTaskSetTimeOutState().
+ *  Not callable from an ISR.
+ *
+ *-----------------------------------------------------------------*/
+int32 OS_GetMonotonicTime_Impl(OS_time_t *time_struct)
+{
+    TimeOut_t now;
+    uint64    ticks_per_overflow;
+    uint64    total_ticks;
+
+    vTaskSetTimeOutState(&now);
+
+    ticks_per_overflow = (uint64)portMAX_DELAY + 1;
+
+    total_ticks = ((uint64)(UBaseType_t)now.xOverflowCount * ticks_per_overflow) + (uint64)now.xTimeOnEntering;
+
+    *time_struct = OS_TimeAssembleFromMicroseconds((int64)(total_ticks / configTICK_RATE_HZ),
+                                                   (uint32)(((total_ticks % configTICK_RATE_HZ) * 1000000) / configTICK_RATE_HZ));
 
     return OS_SUCCESS;
 }

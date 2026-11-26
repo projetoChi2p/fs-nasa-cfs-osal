@@ -452,7 +452,8 @@ int32 OS_GenericWrite_Impl(const OS_object_token_t *token, const void *buffer, s
         {
             if (bytes_written == nbytes)
             {
-                return OS_SUCCESS;
+                /* OSAL API: number of bytes written (cFE FS/DS compare it with the size) */
+                return (int32)nbytes;
             }
             else
             {
@@ -554,7 +555,7 @@ int32 OS_GenericClose_Impl(const OS_object_token_t *token)
  *           See prototype for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int32 OS_GenericSeek_Impl(const OS_object_token_t *token, int32 offset, uint32 whence)
+int32 OS_GenericSeek_Impl(const OS_object_token_t *token, osal_offset_t offset, uint32 whence)
 {
     OS_impl_file_internal_record_t* impl;
 
@@ -601,11 +602,35 @@ int32 OS_GenericSeek_Impl(const OS_object_token_t *token, int32 offset, uint32 w
     #ifdef OS_FILESYSTEM_NON_VOLATILE_IS_FATFS
     else if (impl->fstype == OS_FILESYS_TYPE_FS_BASED)
     {
-        result = f_lseek(&impl->fp, offset);
+        /* f_lseek() only takes an absolute position, so resolve whence here */
+        osal_offset_t new_pos;
+
+        switch (whence)
+        {
+            case OS_SEEK_SET:
+                new_pos = offset;
+                break;
+            case OS_SEEK_CUR:
+                new_pos = (osal_offset_t)f_tell(&impl->fp) + offset;
+                break;
+            case OS_SEEK_END:
+                new_pos = (osal_offset_t)f_size(&impl->fp) + offset;
+                break;
+            default:
+                return OS_ERROR;
+        }
+
+        if (new_pos < 0)
+        {
+            return OS_ERROR;
+        }
+
+        result = f_lseek(&impl->fp, (DWORD)new_pos);
 
         if (result == FR_OK)
         {
-            return OS_SUCCESS;
+            /* OSAL API: new file position (non-negative) on success */
+            return (int32)f_tell(&impl->fp);
         }
         else
         {
@@ -621,3 +646,90 @@ int32 OS_GenericSeek_Impl(const OS_object_token_t *token, int32 offset, uint32 w
 
     return OS_ERR_FILE;
 } /* end OS_GenericSeek_Impl */
+
+
+/*----------------------------------------------------------------
+ *
+ * Function: OS_FileTruncate_Impl
+ *
+ *  Purpose: Implemented per internal OSAL API
+ *           See prototype for argument/return detail
+ *
+ *  Like POSIX ftruncate(), the file position is not moved, except
+ *  that it is clamped to the new size when the file shrinks below it.
+ *
+ *-----------------------------------------------------------------*/
+int32 OS_FileTruncate_Impl(const OS_object_token_t *token, osal_offset_t len)
+{
+    OS_impl_file_internal_record_t* impl;
+
+    impl = OS_OBJECT_TABLE_GET(OS_impl_filehandle_table, *token);
+
+    if (len < 0)
+    {
+        return OS_ERR_INVALID_SIZE;
+    }
+
+    if (impl->fstype == OS_FILESYS_TYPE_VOLATILE_DISK)
+    {
+        /* Xilinx MFS (RAM disk) has no truncate operation */
+        return OS_ERR_OPERATION_NOT_SUPPORTED;
+    }
+    #ifdef OS_FILESYSTEM_NON_VOLATILE_IS_FATFS
+    else if (impl->fstype == OS_FILESYS_TYPE_FS_BASED)
+    {
+        /* Chan FatFs */
+        DWORD   position;
+        FRESULT result;
+
+        /* this FatFs revision uses 32-bit file offsets */
+        if ((uint64)len > (uint64)0xFFFFFFFFu)
+        {
+            return OS_ERR_OUTPUT_TOO_LARGE;
+        }
+
+        position = f_tell(&impl->fp);
+
+        /*
+         * Moving the pointer past the end of a file opened for writing
+         * grows the file. Moving it to a point inside the file and
+         * calling f_truncate() cuts the file there.
+         */
+        result = f_lseek(&impl->fp, (DWORD)len);
+        if (result == FR_OK && f_tell(&impl->fp) != (DWORD)len)
+        {
+            /* read-only file: FatFs clips the pointer instead of growing the file */
+            result = FR_DENIED;
+        }
+        if (result == FR_OK && f_size(&impl->fp) > (DWORD)len)
+        {
+            result = f_truncate(&impl->fp);
+        }
+
+        /* restore the file position, clamped to the new size */
+        if (position > f_size(&impl->fp))
+        {
+            position = f_size(&impl->fp);
+        }
+        f_lseek(&impl->fp, position);
+
+        if (result == FR_OK)
+        {
+            return OS_SUCCESS;
+        }
+        else if (result == FR_DENIED || result == FR_WRITE_PROTECTED)
+        {
+            return OS_ERR_OPERATION_NOT_SUPPORTED;
+        }
+        else
+        {
+            return OS_ERROR;
+        }
+    }
+    #endif
+    else
+    {
+        OS_DEBUG("OS_ERR_NOT_IMPLEMENTED \n");
+        return OS_ERR_NOT_IMPLEMENTED;
+    }
+} /* end OS_FileTruncate_Impl */

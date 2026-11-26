@@ -12,8 +12,8 @@ FILE(GLOB FREERTOS_SOURCES
 )
 
 FILE(GLOB FREERTOS_PORTABLE_SOURCES
-    ${OSAL_FREERTOS_SRC_DIR}/portable/GCC/RISC-V/*.c
-    ${OSAL_FREERTOS_SRC_DIR}/portable/GCC/RISC-V/*.S
+    ${OSAL_FREERTOS_SRC_DIR}/portable/ThirdParty/GCC/RP2350_RISC-V/*.c
+    ${OSAL_FREERTOS_SRC_DIR}/portable/ThirdParty/GCC/RP2350_RISC-V/*.S
     ${OSAL_FREERTOS_SRC_DIR}/portable/MemMang/heap_4.c
 )
 
@@ -53,7 +53,7 @@ include_directories(
 )
 
 include_directories(
-    ${OSAL_FREERTOS_SRC_DIR}/portable/GCC/RISC-V
+    ${OSAL_FREERTOS_SRC_DIR}/portable/ThirdParty/GCC/RP2350_RISC-V
     ${OSAL_FREERTOS_SRC_DIR}/include
 
     ../shared-freertos/src
@@ -67,6 +67,7 @@ FILE(GLOB VENDOR_CODE
     vendor/gpio.s
     vendor/ticks.s
     vendor/startup.s
+    vendor/multicore.s
     vendor/uart.s
     app_helpers_board.c
 )
