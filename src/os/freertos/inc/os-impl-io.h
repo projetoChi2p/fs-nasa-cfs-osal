@@ -31,6 +31,7 @@
 #define INCLUDE_OS_IMPL_IO_H_
 
 #include <osconfig.h>
+#include <stdint.h>
 
 
 #ifdef OS_FILESYSTEM_RAMDISK_IS_XILMFS

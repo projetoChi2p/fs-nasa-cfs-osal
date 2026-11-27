@@ -153,24 +153,3 @@ stop_core1:
 	nop
 4: 	popra
 	ret
-
-# TODO move this to an app
-# .include "./appsrc/blink.s"
-# .globl test_multi_core
-# test_multi_core:
-# 	pushra
-# 	call uart_init
-
-# 1:	la a0, blink_test
-# 	li a1, 0 			# use internal stack
-# 	call launch_core1	# run blink test in core1
-# 	# call toggle_pin		# run toggle_pin in core0
-
- 	# monitor uart for input and stop or start core1 accordingly
-# 	call uart_getc
-# 	call stop_core1
-# 	call uart_getc
-# 	j 1b
-
-# 	popra
-# 	ret

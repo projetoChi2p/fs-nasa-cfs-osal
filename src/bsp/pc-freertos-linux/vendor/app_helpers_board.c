@@ -54,12 +54,12 @@ void HLP_vSystemConfig(void)
     HLP_vRtosBringUp();
 }
 
-void HLP_vSystemRestart(void) {
+void HLP_vSystemRestart(uint32_t reset_type) {
     exit(1);
 }
 
 uint32_t HLP_uGetResetType(void) {
-    return HLP_RESET_TYPE_SOFTWARE;
+    return HLP_RESET_TYPE_POWERON;
 }
 
 void HLP_vLEDToggle(int led)
