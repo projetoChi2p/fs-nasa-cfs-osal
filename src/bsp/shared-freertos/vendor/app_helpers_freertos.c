@@ -471,6 +471,32 @@ void HLP_ReportFilesIfOnTime(void)
 #define TASK_STATUS_ARRAY_SIZE (OS_MAX_TASKS+10) // Give room for some non-osal pure FreeRTOS tasks, like idle and timer
 TaskStatus_t g_task_status_array[TASK_STATUS_ARRAY_SIZE];
 
+/*
+ * Stack size in bytes if xHandle is one of the idle tasks, 0 otherwise.
+ * SMP has one idle task per core:
+ * index 0 is the active idle task, the others are passive idle tasks .
+ * Single core (v11 with 1 core, or v10, which has no configNUMBER_OF_CORES): one idle task.
+ */
+static inline unsigned long HLP_ulIdleTaskStackBytes(TaskHandle_t xHandle)
+{
+#if defined(configNUMBER_OF_CORES) && (configNUMBER_OF_CORES > 1)
+    if (xHandle == xTaskGetIdleTaskHandleForCore(0))
+    {
+        return FREERTOS_IDLE_TASK_STACK_SIZE_WORDS * sizeof(StackType_t);
+    }
+    for (BaseType_t core = 1; core < (BaseType_t)configNUMBER_OF_CORES; core++)
+    {
+        if (xHandle == xTaskGetIdleTaskHandleForCore(core))
+        {
+            return configMINIMAL_STACK_SIZE * sizeof(StackType_t);
+        }
+    }
+    return 0;
+#else
+    return (xHandle == xTaskGetIdleTaskHandle()) ? (FREERTOS_IDLE_TASK_STACK_SIZE_WORDS * sizeof(StackType_t)) : 0;
+#endif
+}
+
 #endif
 
 #if (defined(OS_CONSOLE_TASK_REPORT_TASKS) || defined(IDLE_TASK_REPORT_TASKS))
@@ -522,10 +548,8 @@ void HLP_ReportTasksIfOnTime(void)
         char* osal_name;
         char* stack_level_warning;
 
-        TaskHandle_t idle_task_handle;
         TaskHandle_t timer_task_handle;
 
-        idle_task_handle = xTaskGetIdleTaskHandle();
         timer_task_handle = xTimerGetTimerDaemonTaskHandle();
 
         memset(g_task_status_array, 0, sizeof(g_task_status_array));
@@ -558,9 +582,9 @@ void HLP_ReportTasksIfOnTime(void)
             }
             else
             {
-                if ( g_task_status_array[ x ].xHandle == idle_task_handle)
+                if ( (stack_size_bytes = HLP_ulIdleTaskStackBytes(g_task_status_array[ x ].xHandle)) != 0 )
                 {
-                    stack_size_bytes = FREERTOS_IDLE_TASK_STACK_SIZE_WORDS * sizeof(StackType_t);;
+                    /* idle task: size set by the helper */
                 }
                 else if ( g_task_status_array[ x ].xHandle == timer_task_handle)
                 {
@@ -678,10 +702,8 @@ void HLP_ReportTasksIfOnTime(void)
         unsigned long stack_free_bytes;
         unsigned long stack_used_percent;
 
-        TaskHandle_t idle_task_handle;
         TaskHandle_t timer_task_handle;
 
-        idle_task_handle = xTaskGetIdleTaskHandle();
         timer_task_handle = xTimerGetTimerDaemonTaskHandle();
 
         memset(g_task_status_array, 0, sizeof(g_task_status_array));
@@ -763,10 +785,8 @@ void HLP_ReportTasksIfComplete(void)
     char* task_name;
     char* stack_level_warning;
 
-    TaskHandle_t idle_task_handle;
     TaskHandle_t timer_task_handle;
 
-    idle_task_handle = xTaskGetIdleTaskHandle();
     timer_task_handle = xTimerGetTimerDaemonTaskHandle();
 
     memset(g_task_status_array, 0, sizeof(g_task_status_array));
@@ -804,9 +824,9 @@ void HLP_ReportTasksIfComplete(void)
         }
         else
         {
-            if ( g_task_status_array[ x ].xHandle == idle_task_handle)
+            if ( (stack_size_bytes = HLP_ulIdleTaskStackBytes(g_task_status_array[ x ].xHandle)) != 0 )
             {
-                stack_size_bytes = FREERTOS_IDLE_TASK_STACK_SIZE_WORDS * sizeof(StackType_t);;
+                /* idle task: size set by the helper */
             }
             else if ( g_task_status_array[ x ].xHandle == timer_task_handle)
             {

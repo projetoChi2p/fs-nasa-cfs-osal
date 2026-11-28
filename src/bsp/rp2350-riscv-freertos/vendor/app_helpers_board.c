@@ -145,20 +145,44 @@ static inline void minidelay(uint32_t n)
 
 #if configGENERATE_RUN_TIME_STATS == 1
 
-static uint64_t g_cycles_start;
+/*
+ * Run time stats counter portGET_RUN_TIME_COUNTER_VALUE.
+ *
+ * Uses the RISC-V platform timer in SIO/MTIME, not the cycle CSR: the cycle
+ * counter is per core, where each hart has its own, started at a different time,
+ * while FreeRTOS SMP compares counter values taken on both cores. MTIME is
+ * shared by  both cores.
+ */
+#define SIO_MTIME   (*(volatile uint32_t *)(0xD0000000UL + 0x1B0UL))
+#define SIO_MTIMEH  (*(volatile uint32_t *)(0xD0000000UL + 0x1B4UL))
+
+static inline uint64_t read_mtime64(void)
+{
+    uint32_t hi1, hi2, lo;
+
+    do {
+        hi1 = SIO_MTIMEH;
+        lo  = SIO_MTIME;
+        hi2 = SIO_MTIMEH;
+    } while (hi1 != hi2);
+
+    return ((uint64_t)hi1 << 32) | lo;
+}
+
+static uint64_t g_perf_counter_start;
 
 /***************************************************************************
  */
 void HLP_vSystemConfigPerfCounter(void)
 {
-    g_cycles_start = read_hi_res_tick();
+    g_perf_counter_start = read_mtime64();
 }
 
 /***************************************************************************
  */
 uint32_t HLP_ulSystemGetPerfCounter(void)
 {
-    return (uint32_t)(read_hi_res_tick() - g_cycles_start);
+    return (uint32_t)(read_mtime64() - g_perf_counter_start);
 }
 
 #endif /* configGENERATE_RUN_TIME_STATS == 1 */
